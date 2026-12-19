@@ -333,7 +333,7 @@ def build_initramfs(init_bin: Path, payload_txt: Path, modules_dir: Path, out_cp
             ko_path = modules_dir / arch / mod_name
             if nexmon and mod_name == "brcmfmac.ko":
                 base = modules_dir.parent if arch == "armv6l" else modules_dir.parent / "nexmon-armv7"
-                ko_path = base / "brcmfmac-nexmon-dkms-6.12.2" / "brcmfmac.ko"
+                ko_path = next(base.glob("brcmfmac-nexmon-dkms-*/brcmfmac.ko"))
             cpio.add_file(f"modules/{arch}/{mod_name}", ko_path.read_bytes(), 0o644)
 
     add_wifi_firmware(cpio, modules_dir.parent / "cache", nexmon)
@@ -749,7 +749,7 @@ def main():
         conf.write_text(conf.read_text().replace("SD_LOG=0", "SD_LOG=1").replace("WIFI_DIAGNOSTICS=0", "WIFI_DIAGNOSTICS=1"))
 
     if args.nexmon:
-        for archive, target in [("firmware-nexmon-0.2.tar.xz", "nexmon-firmware-license.txt"), ("brcmfmac-nexmon-6.12.2.tar.xz", "nexmon-driver-license.txt")]:
+        for archive, target in [("firmware-nexmon-0.2.tar.xz", "nexmon-firmware-license.txt"), ("brcmfmac-nexmon.tar.xz", "nexmon-driver-license.txt")]:
             with tarfile.open(cache_dir / archive) as tf:
                 member = next(m for m in tf if m.name.endswith("/debian/copyright"))
                 (boot_out / target).write_bytes(tf.extractfile(member).read())

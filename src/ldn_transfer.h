@@ -125,6 +125,10 @@ static void ldn_transfer(unsigned int index,const unsigned char local[6],const u
     for(size_t i=0;i<nt&&!transfer_ack;i++){if(!transfer_chunk(false,i))send_failures++;ldn_pump(10);}
     uint64_t deadline=ldn_now_ms()+120000;unsigned int repairs=0;
     while(!transfer_ack&&ldn_now_ms()<deadline) {
+        /* Re-announce the header until the console first talks back, so a console
+           that finishes the exploit after the initial 3x burst can still learn
+           the return path (A carries our IP) and start NAKing missing chunks. */
+        if(!transfer_stats.installer)civ7_udp_send(9027,(unsigned char *)header,hn);
         civ7_udp_send(9027,(const unsigned char *)"G",1);ldn_pump(150);
         for(size_t i=0;i<nt&&!transfer_ack&&ldn_now_ms()<deadline;i++)if(repair_tpl[i]){repair_tpl[i]=false;if(!transfer_chunk(false,i))send_failures++;repairs++;ldn_pump(10);}
         for(size_t i=0;i<nj&&!transfer_ack&&ldn_now_ms()<deadline;i++)if(repair_js[i]){repair_js[i]=false;if(!transfer_chunk(true,i))send_failures++;repairs++;ldn_pump(10);}

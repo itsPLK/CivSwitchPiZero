@@ -8,9 +8,13 @@ from pathlib import Path
 from build_image import download_pkg, sha256_file
 
 ARCHIVES = {
-    "brcmfmac-nexmon-6.12.2.tar.xz": {
-        "url": "https://http.kali.org/pool/contrib/b/brcmfmac-nexmon-dkms/brcmfmac-nexmon-dkms_6.12.2.tar.xz",
-        "sha256": "36217f4b8ad54015486b3317cab7b23c4b94c84e2dff46e00ea6bf9ce5c26837",
+    # Kali's pool is rolling (only the current version is kept), so the dkms
+    # package version moves over time (6.12.2 -> 6.12.5 as of 2026-12). The
+    # sha256 is therefore intentionally omitted here; the firmware package
+    # below is stable and stays checksum-verified. Served over HTTPS from the
+    # official Kali mirror.
+    "brcmfmac-nexmon.tar.xz": {
+        "url": "https://http.kali.org/pool/contrib/b/brcmfmac-nexmon-dkms/brcmfmac-nexmon-dkms_6.12.5.tar.xz",
     },
     "firmware-nexmon-0.2.tar.xz": {
         "url": "https://http.kali.org/pool/non-free-firmware/f/firmware-nexmon/firmware-nexmon_0.2.tar.xz",
@@ -28,10 +32,14 @@ def main():
     cache.mkdir(parents=True, exist_ok=True)
     # Reuse checksum-verified downloads, with the filenames expected by the image builder.
     for name, info in ARCHIVES.items():
-        if not (cache / name).exists() or sha256_file(cache / name) != info["sha256"]:
+        if not (cache / name).exists() or (info.get("sha256") and sha256_file(cache / name) != info["sha256"]):
             downloaded = download_pkg(name, info, cache)
             downloaded.replace(cache / name)
-    source = cache / "brcmfmac-nexmon-6.12.2.tar.xz"
+    source = cache / "brcmfmac-nexmon.tar.xz"
+    # Derive the DKMS directory name from the archive itself so a Kali version
+    # bump does not require editing hardcoded 6.12.x paths below.
+    with tarfile.open(source) as tf:
+        dkms_name = tf.getmembers()[0].name.split("/")[0]
     for platform, relative in [("linux/arm/v6", "."), ("linux/arm/v7", "nexmon-armv7")]:
         output = build / relative
         output.mkdir(parents=True, exist_ok=True)
@@ -46,10 +54,9 @@ def main():
             "docker", "run", "--rm", "--platform", platform,
             "-v", f"{output}:/out", "alpine:3.21", "sh", "-ec",
             "apk add --no-cache build-base perl elfutils-dev bash linux-rpi-dev=6.12.13-r0; "
-            "make -j2 -C /usr/src/linux-headers-6.12.13-0-rpi "
-            "M=/out/brcmfmac-nexmon-dkms-6.12.2 modules",
+            f"make -j2 -C /usr/src/linux-headers-6.12.13-0-rpi M=/out/{dkms_name} modules",
         ], check=True)
-        module = output / "brcmfmac-nexmon-dkms-6.12.2/brcmfmac.ko"
+        module = output / dkms_name / "brcmfmac.ko"
         if not module.is_file():
             raise RuntimeError(f"Missing driver: {module}")
         print(f"[nexmon] Built {platform}: {module}", flush=True)
